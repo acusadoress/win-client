@@ -1,4 +1,4 @@
-# Gera o WIN Client completo: mods 1.8.9 + 1.7.10 e o instalador .exe para Windows 10/11 x64.
+# Gera o WIN Client completo: mod 1.8.9 (Forge), mod 1.21.11 (Fabric) e o instalador .exe para Windows 10/11 x64.
 # Como usar: suba o arquivo win-source.zip (projeto inteiro) na raiz do repositorio
 # e este arquivo em .github/workflows. Ou suba este projeto para um repositorio no GitHub -> aba "Actions" -> "Build WIN Client"
 # -> "Run workflow". No fim, baixe o artefato "WIN-Client-Windows" (PC).
@@ -21,7 +21,7 @@ jobs:
       - name: Usar o projeto do win-source.zip
         run: |
           if [ -f win-source.zip ]; then
-            rm -rf mod-common mod-1.8.9 mod-1.7.10 launcher server
+            rm -rf mod-common mod-1.8.9 mod-1.21.11 launcher server
             unzip -q -o win-source.zip
             echo "Projeto extraido do win-source.zip"
           else
@@ -47,15 +47,17 @@ jobs:
           path: mod-1.8.9/build/libs/win-mod-1.8.9.jar
           if-no-files-found: error
 
-  mod-1-7-10:
-    name: Mod 1.7.10
+  mod-1-21-11:
+    name: Mod 1.21.11 (Fabric)
     runs-on: ubuntu-latest
+    # Se este mod falhar, o launcher sai mesmo assim (a 1.21.11 abre so com os mods de FPS)
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Usar o projeto do win-source.zip
         run: |
           if [ -f win-source.zip ]; then
-            rm -rf mod-common mod-1.8.9 mod-1.7.10 launcher server
+            rm -rf mod-common mod-1.8.9 mod-1.21.11 launcher server
             unzip -q -o win-source.zip
             echo "Projeto extraido do win-source.zip"
           else
@@ -64,33 +66,31 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: |
-            8
-            17
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: ${{ env.GRADLE_VERSION }}
+          gradle-version: "9.8.2"
       - name: Compilar
-        working-directory: mod-1.7.10
+        working-directory: mod-1.21.11
         run: gradle build --no-daemon --stacktrace
-      - name: Separar o jar final (reobfuscado)
-        working-directory: mod-1.7.10/build/libs
+      - name: Separar o jar final
+        working-directory: mod-1.21.11/build/libs
         run: |
           ls -la
-          JAR=$(ls *.jar | grep -v -E -- '-(dev|sources|javadoc|preShadow)\.jar$' | head -n 1)
+          JAR=$(ls *.jar | grep -v -E -- '-(dev|sources|javadoc)\.jar$' | head -n 1)
           echo "Jar final: $JAR"
           test -n "$JAR"
-          mkdir -p ../out && cp "$JAR" ../out/win-mod-1.7.10.jar
+          mkdir -p ../out && cp "$JAR" ../out/win-mod-1.21.11.jar
       - uses: actions/upload-artifact@v4
         with:
-          name: mod-1.7.10
-          path: mod-1.7.10/build/out/win-mod-1.7.10.jar
+          name: mod-1.21.11
+          path: mod-1.21.11/build/out/win-mod-1.21.11.jar
           if-no-files-found: error
 
   launcher:
     name: Launcher Windows (.exe)
     runs-on: windows-latest
-    needs: [ mod-1-8-9, mod-1-7-10 ]
+    needs: [ mod-1-8-9, mod-1-21-11 ]
     permissions:
       contents: write   # para publicar o Release que o launcher usa para se atualizar
     steps:
@@ -99,7 +99,7 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path win-source.zip) {
-            foreach ($d in 'mod-common','mod-1.8.9','mod-1.7.10','launcher','server') { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
+            foreach ($d in 'mod-common','mod-1.8.9','mod-1.21.11','launcher','server') { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
             Expand-Archive -Path win-source.zip -DestinationPath . -Force
             Write-Host "Projeto extraido do win-source.zip"
           } else { Write-Host "win-source.zip nao encontrado: usando os arquivos do repositorio" }
@@ -108,8 +108,9 @@ jobs:
           name: mod-1.8.9
           path: launcher/resources/mods
       - uses: actions/download-artifact@v4
+        continue-on-error: true   # sem o mod 1.21.11 o launcher ainda funciona
         with:
-          name: mod-1.7.10
+          name: mod-1.21.11
           path: launcher/resources/mods
       - uses: actions/setup-node@v4
         with:
